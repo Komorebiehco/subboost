@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import yaml from "js-yaml";
+import * as yaml from "js-yaml";
 import type { ClashConfig, ProxyGroup } from "../types/config";
 import type { ParsedNode } from "../types/node";
 import { generateClashYaml } from "./index";
 import { withSharedNodeProvider } from "./shared-node-provider";
+import { shareHealthChecks } from "./shared-health-checks";
 import { configToYaml } from "./yaml";
 import { buildGenerateOptionsFromConfig } from "../subscription/config-utils";
 
@@ -24,6 +25,28 @@ function members(group: ProxyGroup, names: string[]): string[] {
 }
 
 describe("shared inline node provider", () => {
+  it("preserves shared eager probes and pools the remaining groups without changing membership", () => {
+    const nodes = [node("A"), node("B")];
+    const probe = (name: string): ProxyGroup => ({
+      name, type: "url-test", proxies: ["A", "B"], lazy: false,
+      url: "https://example.com/204", interval: 300,
+    });
+    const input: ClashConfig = { proxies: nodes, "proxy-groups": [
+      probe("First"), probe("Second"), { name: "Manual", type: "select", proxies: ["DIRECT", "B"] },
+    ], rules: ["MATCH,Manual"] };
+    const combined = withSharedNodeProvider(shareHealthChecks(input) as ClashConfig);
+    expect(combined["proxy-groups"]?.map((group) => group.name)).toEqual(["First", "Second", "Manual"]);
+    expect(combined["proxy-groups"]?.slice(0, 2).map((group) => group.use))
+      .toEqual([["subboost_shared_1"], ["subboost_shared_1"]]);
+    expect(combined["proxy-providers"]).toMatchObject({
+      subboost_shared_1: { "health-check": { enable: true } },
+      all_nodes: { "health-check": { enable: false } },
+    });
+    expect(members(combined["proxy-groups"]![2], ["A", "B"])).toEqual(["DIRECT", "B"]);
+    expect(combined.proxies).toBe(nodes);
+    expect(combined.rules).toBe(input.rules);
+  });
+
   it("preserves nodes and non-group settings while replacing repeated group nodes", () => {
     const original: ClashConfig = {
       proxies: [node("HK [A]+"), { ...node("JP"), "dialer-proxy": "Relay" }],

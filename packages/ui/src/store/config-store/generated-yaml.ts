@@ -40,6 +40,7 @@ function buildGenerateClashYamlOptions(
       testUrl: state.testUrl,
       testInterval: state.testInterval,
       sharedNodeProvider: state.sharedNodeProvider,
+      sharedHealthChecks: state.sharedHealthChecks,
       ruleProviderBaseUrl: state.ruleProviderBaseUrl,
       autoSelectStrategy: "url-test",
     },

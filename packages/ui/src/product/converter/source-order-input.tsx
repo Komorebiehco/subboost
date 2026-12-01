@@ -34,7 +34,7 @@ export function SourceOrderInput({
           event.currentTarget.blur();
         }
       }}
-      className="h-6 w-11 shrink-0 border-white/10 bg-white/10 px-1 text-center text-[11px]"
+      className="h-6 w-11 shrink-0 border-ink/10 bg-ink/10 px-1 text-center text-[11px]"
     />
   );
 }

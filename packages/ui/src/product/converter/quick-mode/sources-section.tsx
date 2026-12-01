@@ -51,6 +51,8 @@ export function SourcesSection() {
         onClose={editor.closeExpandedSourceEditor}
         onUpdateContent={editor.updateSource}
         onUpdateMeta={editor.updateSourceMeta}
+        onApplyContent={editor.applyExpandedSourceContent}
+        tailscaleStateDirs={editor.expandedSourceTailscaleStateDirs}
       />
     </>
   );

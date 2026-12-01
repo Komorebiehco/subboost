@@ -69,6 +69,8 @@ export function InputSection({
         onClose={editor.closeExpandedSourceEditor}
         onUpdateContent={editor.updateSource}
         onUpdateMeta={editor.updateSourceMeta}
+        onApplyContent={editor.applyExpandedSourceContent}
+        tailscaleStateDirs={editor.expandedSourceTailscaleStateDirs}
       />
     </div>
   );

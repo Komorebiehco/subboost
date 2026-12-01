@@ -29,7 +29,7 @@ type Props = RowActions & {
 };
 
 const EMPTY_NODES: ParsedNode[] = [];
-const arrowClass = "flex h-3.5 w-4 items-center justify-center text-white/30 transition-colors hover:text-indigo-300 disabled:cursor-not-allowed disabled:opacity-30";
+const arrowClass = "flex h-3.5 w-4 items-center justify-center text-fg-30 transition-colors hover:text-indigo-300 disabled:cursor-not-allowed disabled:opacity-30";
 
 export const SourceRow = memo(function SourceRow({
   source, inputContent = source.content, typeInfo, nodes = EMPTY_NODES, position, total, compact = false,
@@ -47,7 +47,7 @@ export const SourceRow = memo(function SourceRow({
       <div className="flex flex-wrap items-center justify-between gap-1">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <SourceTypeChoices value={source.type} compact={compact} onChange={(type) => updateSourceType(source.id, type)} />
-          <span className="min-w-0 break-words text-xs text-white/50">{label}</span>
+          <span className="min-w-0 break-words text-xs text-fg-50">{label}</span>
           <SourceStatusPopover source={source} nodes={nodes} />
           {(source.errorInfo || source.error) && (
             <SubscriptionImportErrorBadge errorInfo={source.errorInfo} errorMessage={source.error} />
@@ -64,19 +64,19 @@ export const SourceRow = memo(function SourceRow({
             </IconButton>
           </div>
           <IconButton label="高级编辑" variant="ghost" onClick={() => openSourceEditor(source.id)}
-            className={cn("h-6 w-6 rounded p-1 text-white/30 hover:bg-white/5", compact ? "hover:text-white/50" : "hover:text-white/60")}>
+            className={cn("h-6 w-6 rounded p-1 text-fg-30 hover:bg-ink/5", compact ? "hover:text-fg-50" : "hover:text-fg-60")}>
             <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
           </IconButton>
           <IconButton label={importLabel} title={source.parsing ? "导入中..." : importLabel} variant="ghost"
             onClick={() => void handleImportSource(source.id)} disabled={!hasContent || source.parsing}
             className={cn("h-6 w-6 rounded p-1 transition-colors disabled:opacity-100", source.parsing
               ? "text-indigo-400" : source.parsed ? "text-green-400 hover:text-green-300"
-                : hasContent ? "text-white/50 hover:text-indigo-400 hover:bg-indigo-500/10" : "text-white/50 cursor-not-allowed")}>
+                : hasContent ? "text-fg-50 hover:text-indigo-400 hover:bg-indigo-500/10" : "text-fg-50 cursor-not-allowed")}>
             {source.parsing ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Check className="h-3.5 w-3.5" aria-hidden="true" />}
           </IconButton>
           {total > 1 && (
             <IconButton label="删除导入源" variant="ghost" onClick={() => removeSource(source.id)}
-              className="h-6 w-6 rounded p-1 text-white/50 transition-colors hover:text-red-400">
+              className="h-6 w-6 rounded p-1 text-fg-50 transition-colors hover:text-red-400">
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </IconButton>
           )}

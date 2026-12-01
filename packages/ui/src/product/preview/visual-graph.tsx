@@ -11,11 +11,14 @@ import {
   generateProxyGroups,
 } from "@subboost/core/generator/proxy-groups";
 import { getModuleRuleOrderKey } from "@subboost/core/generator/module-rules";
+import { createRuleTargetActivation } from "@subboost/core/generator/rule-target-activation";
+import { createPolicyTargetResolver } from "@subboost/core/generator/policy-targets";
 import { resolveProxyGroupModuleName } from "@subboost/core/proxy-group-name";
 import { resolveProxyGroupTargetName } from "@subboost/core/proxy-group-targets";
 import { resolveNodeNameFilter } from "@subboost/core/subscription/node-name-filter";
 import { orderDialerGroupsByNodes } from "@subboost/core/subscription/node-source-order";
 import { collectCustomRoutingRuleSets } from "@subboost/core/rules/custom-routing-rule-sets";
+import { getGeneratedPolicyTargetContext } from "@subboost/ui/store/config-store/generated-policy-targets";
 import { CustomRulesPreview } from "./visual-graph/custom-rules-preview";
 import { getDialerEmojiFromName } from "./visual-graph/emoji";
 import {
@@ -38,11 +41,13 @@ export function VisualGraph() {
     customRuleSets,
     proxyGroupAdvanced,
     builtinRuleEdits,
+    cnIpNoResolve,
     proxyGroupNameOverrides,
     proxyGroupOrder,
     testUrl,
     testInterval,
     ruleProviderBaseUrl,
+    generatedYaml,
     setProxyGroupOrder,
   } = useConfigStore(
     useShallow((state) => ({
@@ -55,11 +60,13 @@ export function VisualGraph() {
       customRuleSets: state.customRuleSets ?? [],
       proxyGroupAdvanced: state.proxyGroupAdvanced ?? {},
       builtinRuleEdits: state.builtinRuleEdits ?? {},
+      cnIpNoResolve: state.cnIpNoResolve,
       proxyGroupNameOverrides: state.proxyGroupNameOverrides ?? {},
       proxyGroupOrder: state.proxyGroupOrder ?? [],
       testUrl: state.testUrl,
       testInterval: state.testInterval,
       ruleProviderBaseUrl: state.ruleProviderBaseUrl,
+      generatedYaml: state.generatedYaml,
       setProxyGroupOrder: state.setProxyGroupOrder,
     })),
   );
@@ -96,6 +103,14 @@ export function VisualGraph() {
     () => customProxyGroups.filter((group) => group && group.enabled !== false),
     [customProxyGroups],
   );
+  const policyContext = React.useMemo(() => getGeneratedPolicyTargetContext(generatedYaml), [generatedYaml]);
+  const resolvePolicyTarget = React.useMemo(() => createPolicyTargetResolver(policyContext), [policyContext]);
+  const literalTargetNames = React.useMemo(() => [
+    ...customProxyGroups.flatMap((group) => typeof group?.name === "string" ? [group.name] : []),
+    ...(policyContext?.availablePolicyTargets || [
+      ...effectiveNodes.map((node) => node.name), ...enabledDialerProxyGroups.map((group) => group.name),
+    ]),
+  ], [customProxyGroups, effectiveNodes, enabledDialerProxyGroups, policyContext]);
 
   React.useEffect(() => {
     const el = containerRef.current;
@@ -162,6 +177,13 @@ export function VisualGraph() {
     builtinRuleEdits,
     proxyGroupNameOverrides,
   ]);
+  const activation = React.useMemo(() => createRuleTargetActivation({
+    enabledModules: enabledProxyGroups,
+    customProxyGroups,
+    builtinRuleEdits,
+    proxyGroupNameOverrides,
+    availablePolicyTargets: policyContext?.availablePolicyTargets ?? [...generatedProxyGroups.map((group) => group.name), ...effectiveNodes.map((node) => node.name)],
+  }), [enabledProxyGroups, customProxyGroups, builtinRuleEdits, proxyGroupNameOverrides, generatedProxyGroups, effectiveNodes, policyContext]);
 
   // 按生成后的 proxy-groups 顺序展示（更贴近 Clash 实际 UI）
   const displayGroups = React.useMemo((): VisualDisplayGroup[] => {
@@ -170,6 +192,7 @@ export function VisualGraph() {
       (typeof PROXY_GROUP_MODULES)[number]
     >();
     for (const m of PROXY_GROUP_MODULES) {
+      if (!enabledProxyGroups.includes(m.id)) continue;
       moduleByName.set(resolveModuleName(m), m);
     }
     const customByName = new Map<string, (typeof customProxyGroups)[number]>();
@@ -177,6 +200,23 @@ export function VisualGraph() {
       if (!g || typeof g.name !== "string" || !g.name.trim()) continue;
       customByName.set(g.name.trim(), g);
     }
+    const movedBuiltinRulesFor = (groupName: string, moduleId?: string) =>
+      Object.entries(builtinRuleEdits || {}).flatMap(([key, edit]) => {
+        const match = key.match(/^module:([^:]+):(.+)$/);
+        if (!match || !edit?.target || edit.enabled === false) return [];
+        const [, sourceModuleId, ruleId] = match;
+        if (sourceModuleId === moduleId) return [];
+        if (!activation.builtinRuleActive(sourceModuleId, ruleId)) return [];
+        const sourceModule = PROXY_GROUP_MODULES.find((module) => module.id === sourceModuleId);
+        const sourceRule = sourceModule?.rules?.find((rule) => rule.id === ruleId);
+        if (!sourceModule || !sourceRule) return [];
+        const target = resolvePolicyTarget(resolveProxyGroupTargetName(edit.target, {
+          moduleNames, customProxyGroups: activeCustomProxyGroups, literalTargetNames,
+          fallbackTarget: resolveModuleName(sourceModule),
+        }));
+        if (target !== groupName) return [];
+        return sourceRule ? [{ id: sourceRule.id, name: sourceRule.name, behavior: sourceRule.behavior }] : [];
+      });
     const base = generatedProxyGroups.map((g) => {
       const groupName = typeof g.name === "string" ? g.name.trim() : "";
       const mod = groupName ? moduleByName.get(groupName) : undefined;
@@ -186,13 +226,15 @@ export function VisualGraph() {
           ...(mod.rules ?? [])
             .filter((r) => {
               const edit = builtinRuleEdits?.[getModuleRuleOrderKey(mod.id, r.id)];
-              const target = edit?.target
+              if (!activation.builtinRuleActive(mod.id, r.id)) return false;
+              const target = resolvePolicyTarget(edit?.target
                 ? resolveProxyGroupTargetName(edit.target, {
                     moduleNames,
                     customProxyGroups: activeCustomProxyGroups,
+                    literalTargetNames,
                     fallbackTarget: moduleTarget,
                   })
-                : moduleTarget;
+                : moduleTarget);
               return edit?.enabled !== false && target === moduleTarget;
             })
             .map((r) => ({
@@ -203,33 +245,18 @@ export function VisualGraph() {
           ...customRuleSets
             .filter(
               (ruleSet) =>
-                resolveProxyGroupTargetName(ruleSet.target, {
+                activation.customTargetActive(ruleSet.target) && resolvePolicyTarget(resolveProxyGroupTargetName(ruleSet.target, {
                   moduleNames,
                   customProxyGroups: activeCustomProxyGroups,
-                }) === moduleTarget,
+                  literalTargetNames,
+                })) === moduleTarget,
             )
             .map((ruleSet) => ({
               id: ruleSet.id,
               name: ruleSet.name,
               behavior: ruleSet.behavior,
             })),
-          ...Object.entries(builtinRuleEdits || {}).flatMap(([key, edit]) => {
-            const target = edit?.target
-              ? resolveProxyGroupTargetName(edit.target, {
-                  moduleNames,
-                  customProxyGroups: activeCustomProxyGroups,
-                })
-              : "";
-            if (edit?.enabled === false || target !== moduleTarget) return [];
-            const match = key.match(/^module:([^:]+):(.+)$/);
-            if (!match) return [];
-            const [, sourceModuleId, ruleId] = match;
-            if (sourceModuleId === mod.id) return [];
-            const sourceModule = PROXY_GROUP_MODULES.find((module) => module.id === sourceModuleId);
-            const sourceRule = sourceModule?.rules?.find((rule) => rule.id === ruleId);
-            if (!sourceRule) return [];
-            return [{ id: sourceRule.id, name: sourceRule.name, behavior: sourceRule.behavior }];
-          }),
+          ...movedBuiltinRulesFor(moduleTarget, mod.id),
         ];
 
         return {
@@ -251,19 +278,20 @@ export function VisualGraph() {
         groupType: cg?.groupType || g.type,
         strategy: cg?.strategy || g.strategy,
         category: "custom",
-        rules: customRuleSets
+        rules: [...customRuleSets
           .filter(
             (ruleSet) =>
-              resolveProxyGroupTargetName(ruleSet.target, {
+              activation.customTargetActive(ruleSet.target) && resolvePolicyTarget(resolveProxyGroupTargetName(ruleSet.target, {
                 moduleNames,
                 customProxyGroups: activeCustomProxyGroups,
-              }) === groupName,
+                literalTargetNames,
+              })) === groupName,
           )
           .map((r) => ({
             id: r.id,
             name: r.name,
             behavior: r.behavior,
-        })),
+        })), ...movedBuiltinRulesFor(groupName)],
       };
     });
 
@@ -276,7 +304,10 @@ export function VisualGraph() {
             emoji: getDialerEmojiFromName(g.name),
             groupType: g.type,
             category: "dialer",
-            rules: [],
+            rules: [...movedBuiltinRulesFor(g.name), ...customRuleSets.filter((ruleSet) =>
+              activation.customTargetActive(ruleSet.target) && resolvePolicyTarget(resolveProxyGroupTargetName(ruleSet.target, {
+                moduleNames, customProxyGroups: activeCustomProxyGroups, literalTargetNames,
+              })) === g.name).map((ruleSet) => ({ id: ruleSet.id, name: ruleSet.name, behavior: ruleSet.behavior }))],
             dialer: {
               relayNodes: Array.isArray(g.relayNodes)
                 ? g.relayNodes.filter(
@@ -339,6 +370,8 @@ export function VisualGraph() {
       .filter(Boolean) as VisualDisplayGroup[];
   }, [
     activeCustomProxyGroups,
+    activation,
+    enabledProxyGroups,
     enabledDialerProxyGroups,
     effectiveNodeNameSet,
     rawNodeNameSet,
@@ -348,7 +381,9 @@ export function VisualGraph() {
     proxyGroupAdvanced,
     proxyGroupOrder,
     moduleNames,
+    literalTargetNames,
     resolveModuleName,
+    resolvePolicyTarget,
   ]);
 
   const defaultProxyByGroupName = React.useMemo(() => {
@@ -361,14 +396,49 @@ export function VisualGraph() {
     return map;
   }, [generatedProxyGroups]);
 
+  const activeCustomRules = React.useMemo(
+    () => customRules.filter((rule) => activation.customTargetActive(rule.target)),
+    [activation, customRules],
+  );
+  const ungroupedBuiltinRuleSets = React.useMemo(() => {
+    const groupNames = new Set(displayGroups.map((group) => group.name));
+    return Object.entries(builtinRuleEdits).flatMap(([key, edit]) => {
+      const match = key.match(/^module:([^:]+):(.+)$/);
+      if (!match || !edit?.target || !activation.builtinRuleActive(match[1], match[2])) return [];
+      const source = PROXY_GROUP_MODULES.find((module) => module.id === match[1]);
+      const rule = source?.rules?.find((item) => item.id === match[2]);
+      if (!source || !rule) return [];
+      const target = resolvePolicyTarget(resolveProxyGroupTargetName(edit.target, {
+        moduleNames, customProxyGroups: activeCustomProxyGroups, literalTargetNames, fallbackTarget: resolveModuleName(source),
+      }));
+      if (groupNames.has(target)) return [];
+      return [{ ...rule, key, target, noResolve: source.id === "cn" && rule.id === "cn-ip" ? cnIpNoResolve : rule.noResolve }];
+    });
+  }, [activation, activeCustomProxyGroups, builtinRuleEdits, cnIpNoResolve, displayGroups, literalTargetNames,
+    moduleNames, resolveModuleName, resolvePolicyTarget]);
+  const ungroupedCustomRuleSetCount = React.useMemo(() => {
+    const groupNames = new Set(displayGroups.map((group) => group.name));
+    return customRuleSets.filter((ruleSet) => activation.customTargetActive(ruleSet.target) &&
+      !groupNames.has(resolvePolicyTarget(resolveProxyGroupTargetName(ruleSet.target, {
+        moduleNames, customProxyGroups: activeCustomProxyGroups, literalTargetNames,
+      })))).length;
+  }, [activation, activeCustomProxyGroups, customRuleSets, displayGroups, literalTargetNames, moduleNames, resolvePolicyTarget]);
   const customRoutingRuleSets = React.useMemo(
-    () =>
-      collectCustomRoutingRuleSets({
-        customRuleSets,
+    () => {
+      const active = customRuleSets.filter((ruleSet) => activation.customTargetActive(ruleSet.target));
+      const projected = collectCustomRoutingRuleSets({
+        customRuleSets: active,
         customProxyGroups: activeCustomProxyGroups,
         proxyGroupNameOverrides,
-      }),
-    [activeCustomProxyGroups, customRuleSets, proxyGroupNameOverrides],
+        literalTargetNames,
+        enabledModules: enabledProxyGroups,
+        ...policyContext,
+      });
+      const projectedIds = new Set(projected.map((ruleSet) => ruleSet.id));
+      return [...projected, ...active.filter((ruleSet) => !projectedIds.has(ruleSet.id))
+        .map((ruleSet) => ({ ...ruleSet, key: `custom-rule-set:${ruleSet.id}` }))];
+    },
+    [activation, activeCustomProxyGroups, customRuleSets, enabledProxyGroups, proxyGroupNameOverrides, literalTargetNames, policyContext],
   );
 
   // 注意：`containerRef` 有 `p-4`，Safari 上用 `clientWidth` 会把 padding 算进去，导致阈值判断偏大；
@@ -413,7 +483,7 @@ export function VisualGraph() {
 
   if (effectiveNodes.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center h-full text-white/50">
+      <div className="flex flex-col items-center justify-center h-full text-fg-50">
         <Network className="h-12 w-12 mb-3 opacity-50" />
         <p className="text-sm">添加节点后显示可视化关系图</p>
       </div>
@@ -423,11 +493,11 @@ export function VisualGraph() {
   return (
     <div ref={containerRef} className="h-full overflow-auto p-4 space-y-3">
       {/* 图例 */}
-      <div className="flex flex-wrap gap-2 pb-3 border-b border-white/10">
+      <div className="flex flex-wrap gap-2 pb-3 border-b border-ink/10">
         {legendItems.map((item) => (
           <div
             key={item.id}
-            className="flex items-center gap-1.5 text-[10px] text-white/60"
+            className="flex items-center gap-1.5 text-[10px] text-fg-60"
           >
             <div className={cn("w-2.5 h-2.5 rounded", item.dotClass)} />
             <span>{item.label}</span>
@@ -437,23 +507,23 @@ export function VisualGraph() {
 
       {/* 统计信息 */}
       <div className="grid grid-cols-3 gap-2 text-center">
-        <div className="rounded-lg bg-white/5 p-2">
-          <div className="text-lg font-bold text-primary-500">
+        <div className="rounded-lg bg-ink/5 p-2">
+          <div className="text-lg font-bold text-preview-node-count-fg">
             {effectiveNodes.length}
           </div>
-          <div className="text-[10px] text-white/50">节点</div>
+          <div className="text-[10px] text-fg-50">节点</div>
         </div>
-        <div className="rounded-lg bg-white/5 p-2">
-          <div className="text-lg font-bold text-green-500">
+        <div className="rounded-lg bg-ink/5 p-2">
+          <div className="text-lg font-bold text-preview-group-count-fg">
             {displayGroups.length}
           </div>
-          <div className="text-[10px] text-white/50">代理组</div>
+          <div className="text-[10px] text-fg-50">代理组</div>
         </div>
-        <div className="rounded-lg bg-white/5 p-2">
+        <div className="rounded-lg bg-ink/5 p-2">
           <div className="text-lg font-bold text-purple-500">
-            {displayGroups.reduce((acc, g) => acc + g.rules.length, 0)}
+            {displayGroups.reduce((acc, g) => acc + g.rules.length, 0) + ungroupedBuiltinRuleSets.length + ungroupedCustomRuleSetCount}
           </div>
-          <div className="text-[10px] text-white/50">规则集</div>
+          <div className="text-[10px] text-fg-50">规则集</div>
         </div>
       </div>
 
@@ -472,25 +542,25 @@ export function VisualGraph() {
 
       {/* 节点列表预览 */}
       <div className="space-y-2">
-        <div className="flex items-center justify-between text-xs font-medium text-white/60">
+        <div className="flex items-center justify-between text-xs font-medium text-fg-60">
           <span className="flex items-center gap-2">
             <Server className="h-3.5 w-3.5" />
             节点列表
           </span>
-          <span className="text-[10px] text-white/50">
+          <span className="text-[10px] text-fg-50">
             共 {effectiveNodes.length} 个
           </span>
         </div>
 
-        <div className="max-h-48 overflow-y-auto space-y-1 rounded-lg bg-white/5 p-2">
+        <div className="max-h-48 overflow-y-auto space-y-1 rounded-lg bg-ink/5 p-2">
           {effectiveNodes.slice(0, 50).map((node, idx) => (
             <div
               key={node.name + idx}
-              className="flex items-center gap-2 rounded-md px-2 py-1 text-[10px] hover:bg-white/5"
+              className="flex items-center gap-2 rounded-md px-2 py-1 text-[10px] hover:bg-ink/5"
             >
               <div
                 className={cn(
-                  "h-2 w-2 rounded-full flex-shrink-0 shadow-[0_0_0_3px_rgba(255,255,255,0.03)]",
+                  "h-2 w-2 rounded-full flex-shrink-0 shadow-[0_0_0_3px_color-mix(in_oklab,var(--ink)_3%,transparent)]",
                   node.type === "ss"
                     ? "bg-blue-400"
                     : node.type === "vmess"
@@ -503,11 +573,13 @@ export function VisualGraph() {
                             ? "bg-teal-400"
                             : node.type === "hysteria2"
                               ? "bg-orange-400"
-                              : "bg-gray-400",
+                              : node.type === "tailscale"
+                                ? "bg-sky-400"
+                                : "bg-gray-400",
                 )}
               />
               <span
-                className="min-w-0 flex-1 truncate text-white/90 font-medium"
+                className="min-w-0 flex-1 truncate text-fg-90 font-medium"
                 title={node.name}
               >
                 {node.name}
@@ -516,7 +588,7 @@ export function VisualGraph() {
             </div>
           ))}
           {effectiveNodes.length > 50 && (
-            <div className="text-center text-[10px] text-white/50 py-1">
+            <div className="text-center text-[10px] text-fg-50 py-1">
               ... 还有 {effectiveNodes.length - 50} 个节点
             </div>
           )}
@@ -524,11 +596,22 @@ export function VisualGraph() {
       </div>
 
       <CustomRulesPreview
-        customRules={customRules}
+        customRules={activeCustomRules}
         ruleSets={customRoutingRuleSets}
         moduleNames={moduleNames}
         customProxyGroups={activeCustomProxyGroups}
+        literalTargetNames={literalTargetNames}
+        policyContext={policyContext}
       />
+      {ungroupedBuiltinRuleSets.length > 0 && <CustomRulesPreview
+        heading="其他规则集"
+        customRules={[]}
+        ruleSets={ungroupedBuiltinRuleSets}
+        moduleNames={moduleNames}
+        customProxyGroups={activeCustomProxyGroups}
+        literalTargetNames={literalTargetNames}
+        policyContext={policyContext}
+      />}
     </div>
   );
 }

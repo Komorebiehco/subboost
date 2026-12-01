@@ -46,7 +46,7 @@ export function SourceFetchModeField({ source, onChange }: {
       </span>
     ) : undefined}>
       <select
-        className="h-10 w-full rounded-lg border border-white/10 bg-background px-3 text-xs"
+        className="h-10 w-full rounded-lg border border-ink/10 bg-background px-3 text-xs"
         aria-label="订阅拉取出口"
         value={source.sourceFetchMode ?? "server"}
         onChange={(event) => onChange(event.target.value === "server" ? undefined : event.target.value as "browser" | "agent")}

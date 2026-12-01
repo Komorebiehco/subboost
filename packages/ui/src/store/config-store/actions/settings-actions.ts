@@ -10,6 +10,7 @@ type SettingsActions = Pick<
   | "setTestUrl"
   | "setTestInterval"
   | "setSharedNodeProvider"
+  | "setSharedHealthChecks"
   | "setRuleProviderBaseUrl"
   | "setNodeNameFilter"
   | "setProxyGroupAdvancedModeEnabled"
@@ -45,6 +46,10 @@ export function createSettingsActions(
 
     setSharedNodeProvider: (value: boolean) => {
       setAndGenerateConfig(() => ({ sharedNodeProvider: value === true }));
+    },
+
+    setSharedHealthChecks: (enabled: boolean) => {
+      setAndGenerateConfig(() => ({ sharedHealthChecks: enabled === true }));
     },
 
     setRuleProviderBaseUrl: (url: string) => {
