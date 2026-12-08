@@ -187,17 +187,23 @@ async function completeSuccess(params: {
     maxNodesPerSubscription: MAX_NODES_PER_SUBSCRIPTION,
   });
   if (decision.kind !== "success") throw new Error(`Unexpected refresh completion decision: ${decision.kind}`);
+  // A failing source must not stop refreshes of the other sources in a local subscription.
+  const successfulState = {
+    ...decision.nextAutoUpdateState.state,
+    disabledAt: null,
+    disabledReason: null,
+    disabledPreviousInterval: null,
+  };
   const persisted = await writeAutoUpdateState(
     params.subscription.id,
     params.subscription.updatedAt,
-    decision.nextAutoUpdateState.state,
+    successfulState,
     {
       encryptedNodes: encryptJson(refreshResult.cacheEntry.nodes),
       encryptedConfig: encryptJson(refreshResult.refreshedConfig),
       encryptedSubscriptionInfo: encryptJson(refreshResult.cacheEntry.subscriptionInfo),
       lastUpdatedAt: cachedAt,
       cacheExpiresAt: buildSubscriptionCacheExpiry(cachedAt),
-      ...(decision.nextAutoUpdateState.shouldDisableAutoUpdate ? { autoUpdateInterval: null } : {}),
     },
     params.assertLease
   );
@@ -208,7 +214,7 @@ async function completeSuccess(params: {
     nodeCount: refreshResult.nodeCount,
     intervalSeconds: params.intervalSeconds,
     externalFailureCount: decision.nextAutoUpdateState.externalFailureCount,
-    autoUpdateDisabled: decision.nextAutoUpdateState.shouldDisableAutoUpdate,
+    autoUpdateDisabled: false,
   });
 
   return decision.outcome;

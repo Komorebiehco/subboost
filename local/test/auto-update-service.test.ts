@@ -143,4 +143,54 @@ describe("local subscription auto-update service", () => {
       })
     );
   });
+
+  it.each([false, true])("preserves failure diagnostics across retries (all sources failed: %s)", async (allFailed) => {
+    const sources = [
+      { id: "src-1", type: "url", content: "https://example.com/sub.yaml" },
+      { id: "src-2", type: "url", content: "https://other.example/sub.yaml" },
+    ];
+    const row = subscription();
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      vi.mocked(prisma.subscription.findMany).mockResolvedValue([row] as never);
+      vi.mocked(refreshNodeSnapshot).mockResolvedValue({
+        nodes: [node],
+        subscriptionInfo: {},
+        savedSources: sources,
+        attemptedUrlFetch: true,
+        usedUrlFetch: !allFailed,
+        refreshableSourceCount: 2,
+        refreshedSourceCount: allFailed ? 0 : 1,
+        refreshedUrlSourceCount: allFailed ? 0 : 1,
+        refreshedStaticSourceCount: 0,
+        detachedSourceCount: 0,
+        failedSourceCount: allFailed ? 2 : 1,
+        failedSources: (allFailed ? sources : sources.slice(1)).map(source => ({
+          ...source, errorMessage: "HTTP 404", httpStatus: 404,
+        })),
+      } as never);
+
+      const summary = await runLocalSubscriptionAutoUpdateCron(new Date(Date.now() + 86400000));
+      expect(summary.results).toMatchObject({ updated: allFailed ? 0 : 1, failed: allFailed ? 1 : 0 });
+      const data = dbMocks.updateMany.mock.lastCall?.[0]?.data;
+      const nextState = dbMocks.upsert.mock.lastCall?.[0]?.update;
+      expect(nextState.externalFailureCount).toBe(attempt);
+      expect(JSON.parse(nextState.failureSourceState)["src-2"].count).toBe(attempt);
+      expect(nextState.lastFailedAt).toBeInstanceOf(Date);
+      if (allFailed && attempt >= 3) {
+        expect(data.autoUpdateInterval).toBeNull();
+        expect(nextState.disabledAt).toBeInstanceOf(Date);
+      } else {
+        expect(data).not.toHaveProperty("autoUpdateInterval");
+        expect(nextState).toMatchObject({ disabledAt: null, disabledReason: null, disabledPreviousInterval: null });
+      }
+      if (allFailed) {
+        expect(data).not.toHaveProperty("encryptedNodes");
+        expect(data).not.toHaveProperty("lastUpdatedAt");
+      } else {
+        expect(data.encryptedNodes).toContain("node-a");
+        expect(data.lastUpdatedAt).toBeInstanceOf(Date);
+      }
+      Object.assign(row, { autoUpdateState: nextState, updatedAt: data.updatedAt });
+    }
+  });
 });
