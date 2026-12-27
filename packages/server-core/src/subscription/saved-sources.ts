@@ -11,6 +11,7 @@ export type SavedSource = {
   id: string;
   type: SavedSourceType;
   content: string;
+  urlGroupId?: string;
   useProxyProviders?: boolean;
   sourceFetchMode?: "server" | "browser" | "agent";
   sourceUserAgent?: string;
@@ -81,6 +82,7 @@ export function normalizeSavedSourcesForPersistence(
     content: string,
     preferredId?: string
   ): SavedSource => {
+    const urlGroupId = toTrimmedString(record.urlGroupId);
     const sourceUserAgent = toTrimmedString(record.sourceUserAgent);
     const sourceDohUrl = toTrimmedString(record.sourceDohUrl);
     const proxyProviderUserAgent = toTrimmedString(record.proxyProviderUserAgent);
@@ -97,6 +99,7 @@ export function normalizeSavedSourcesForPersistence(
       id: nextId(preferredId),
       type,
       content: type === "url" ? normalizeUrlContent(content) : content,
+      ...(type === "url" && urlGroupId ? { urlGroupId } : {}),
       ...(type === "url" && record.useProxyProviders === true ? { useProxyProviders: true } : {}),
       ...(type === "url" && record.sourceFetchMode === "browser" ? { sourceFetchMode: "browser" as const } : {}),
       ...(type === "url" && record.sourceFetchMode === "agent" ? { sourceFetchMode: "agent" as const } : {}),

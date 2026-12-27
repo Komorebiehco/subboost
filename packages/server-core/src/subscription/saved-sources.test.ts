@@ -2,6 +2,19 @@ import { describe, expect, it } from "vitest";
 import { normalizeSavedSourcesForPersistence } from "./saved-sources";
 
 describe("normalizeSavedSourcesForPersistence", () => {
+  it("keeps URL row membership across saves, without persisting the editor draft", () => {
+    const sources = normalizeSavedSourcesForPersistence([
+      { id: "b", type: "url", urlGroupId: "a", content: "https://b.example/sub", urlGroupDraft: "draft" },
+      { id: "a", type: "url", urlGroupId: "a", content: "https://a.example/sub" },
+      { id: "other", type: "nodes", content: "ss://node", urlGroupId: "a" },
+    ], { splitUrlLines: true });
+    expect(sources).toEqual([
+      { id: "b", type: "url", urlGroupId: "a", content: "https://b.example/sub" },
+      { id: "a", type: "url", urlGroupId: "a", content: "https://a.example/sub" },
+      { id: "other", type: "nodes", content: "ss://node" },
+    ]);
+  });
+
   it("preserves supported fetch modes only for URL sources", () => {
     const sources = normalizeSavedSourcesForPersistence([
       { id: "agent", type: "url", content: "https://source.example/sub", sourceFetchMode: "agent" },

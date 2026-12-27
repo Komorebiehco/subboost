@@ -6,7 +6,7 @@ describe("advanced mode sourceTypeInfo", () => {
     expect(Object.keys(sourceTypeInfo).sort()).toEqual(["nodes", "url", "yaml"]);
     expect(sourceTypeInfo.url).toMatchObject({
       label: "订阅链接",
-      placeholder: "https://example.com/sub?token=xxx",
+      placeholder: "每行一条订阅链接",
     });
     expect(sourceTypeInfo.yaml.placeholder).toContain("proxies:");
     expect(sourceTypeInfo.nodes.placeholder).toContain("hysteria2://");

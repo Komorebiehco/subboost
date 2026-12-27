@@ -366,9 +366,36 @@ describe("quick mode SourcesSection", () => {
     expect(mocks.captures.editor).toEqual(expect.objectContaining({ source: null }));
 
     mocks.store.setSources.mockClear();
-    const emptyInput = mocks.captures.inputs.find((props: any) => props.placeholder === "https://example.com/sub");
+    const emptyInput = mocks.captures.textareas.find((props: any) => props.placeholder === "https://example.com/sub");
     emptyInput.onChange({ target: { value: "" } });
     expect(mocks.store.setSources).toHaveBeenCalledWith(expect.any(Array));
+  });
+
+  it("imports each unique pasted URL once and moves or removes the entire row", async () => {
+    mocks.store.setSources.mockImplementation((sources: unknown[]) => { mocks.store.sources = sources; });
+    renderSection();
+    const draft = [urlSource.content, "", "https://next.example/sub", urlSource.content].join("\n");
+    mocks.captures.textareas[0].onChange({ target: { value: draft } });
+    const [first, second, other] = mocks.store.sources;
+    expect(first).toMatchObject({ id: "s1", content: urlSource.content });
+    expect(second).toMatchObject({ urlGroupId: "s1", content: "https://next.example/sub" });
+    expect(other).toBe(textSource);
+    expect(renderSection().html).toContain("2 条链接");
+    expect(mocks.captures.textareas).toHaveLength(2);
+    expect(mocks.captures.textareas[0].value).toBe(draft);
+    mocks.captures.iconButtons.find((props: any) => /导入此源|重新导入/.test(props.label)).onClick();
+    await vi.waitFor(() => expect(mocks.store.parseSingleSource.mock.calls).toEqual([["s1"], [second.id]]));
+    mocks.captures.iconButtons.find((props: any) => props.label === "下移").onClick();
+    expect(mocks.store.sources).toEqual([other, first, second]);
+    mocks.captures.iconButtons.find((props: any) => props.label === "删除导入源").onClick();
+    expect(mocks.store.sources).toEqual([other]);
+  });
+
+  it("rejects an over-quota paste without partly replacing the original links", () => {
+    renderSection();
+    mocks.captures.textareas[0].onChange({ target: { value: "https://a.test\nhttps://b.test\nhttps://c.test" } });
+    expect(mocks.store.setSources).not.toHaveBeenCalled();
+    expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: "warning" }));
   });
 
   it("imports sources and reports success, runtime, and validation outcomes", async () => {
@@ -597,11 +624,11 @@ describe("quick mode SourcesSection", () => {
     mocks.captures.editor.onUpdateContent("s2", draft);
     renderSection({ 1: snapshot });
     expect(mocks.captures.editor.source.content).toBe(draft);
-    expect(mocks.captures.textareas[0].value).toBe(textSource.content);
+    expect(mocks.captures.textareas[1].value).toBe(textSource.content);
     mocks.captures.editor.onClose();
     expect(mocks.store.parseSingleSource.mock.calls).toEqual([["s2"]]);
     renderSection();
-    expect(mocks.captures.textareas[0].value).toBe(draft);
+    expect(mocks.captures.textareas[1].value).toBe(draft);
 
     mocks.captures.iconButtons.filter((props: any) => props.label === "高级编辑")[1].onClick();
     const reopened = (stateMock.setters[1] as any).lastValue;
@@ -610,10 +637,10 @@ describe("quick mode SourcesSection", () => {
     mocks.captures.editor.onUpdateContent("s2", "");
     renderSection({ 1: reopened });
     expect(mocks.captures.editor.source.content).toBe("");
-    expect(mocks.captures.textareas[0].value).toBe(draft);
+    expect(mocks.captures.textareas[1].value).toBe(draft);
     mocks.captures.editor.onClose();
     renderSection();
-    expect(mocks.captures.textareas[0].value).toBe("");
+    expect(mocks.captures.textareas[1].value).toBe("");
   });
 
   it("opens the latest pasted draft immediately and only re-imports edits to the opened source", () => {
@@ -621,7 +648,7 @@ describe("quick mode SourcesSection", () => {
     const open = mocks.captures.iconButtons.filter((props: any) => props.label === "高级编辑");
     const newText = "ss://first\nss://second";
     mocks.store.setSources.mockImplementation((sources: unknown[]) => { mocks.store.sources = sources; });
-    mocks.captures.textareas[0].onChange({ target: { value: newText } });
+    mocks.captures.textareas[1].onChange({ target: { value: newText } });
     open[0].onClick();
     open[1].onClick();
     const snapshot = (stateMock.setters[1] as any).lastValue;

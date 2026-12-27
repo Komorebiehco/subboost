@@ -280,7 +280,7 @@ describe("advanced mode InputSection", () => {
         previewName: "[{tag}] {name}:HK:节点名称",
       })
     );
-    expect(mocks.captures.inputs.some((props: any) => props.value === "https://example.com/sub")).toBe(true);
+    expect(mocks.captures.textareas.some((props: any) => props.value === "https://example.com/sub")).toBe(true);
     expect(mocks.captures.textareas.some((props: any) => props.value === "ss://node")).toBe(true);
     expect(mocks.captures.addSourceMenus[0]).toEqual(expect.objectContaining({ open: true, compact: true }));
   });
@@ -288,7 +288,7 @@ describe("advanced mode InputSection", () => {
   it("updates source content and metadata through captured fields", () => {
     renderSection({ 1: { id: "s1" } });
 
-    const mainUrlInput = mocks.captures.inputs.find((props: any) => props.placeholder === "https://example.com/sub");
+    const mainUrlInput = mocks.captures.textareas.find((props: any) => props.placeholder === "https://example.com/sub");
     mainUrlInput.onChange({ target: { value: "https://new.example/sub" } });
     expect(mocks.store.setSources).toHaveBeenCalledWith(expect.any(Array));
     expect(mocks.markSourceAsPendingImport).toHaveBeenCalledWith(expect.objectContaining({ content: "https://new.example/sub" }));
@@ -314,6 +314,24 @@ describe("advanced mode InputSection", () => {
     mocks.markSourceAsPendingImport.mockClear();
     mocks.captures.editor.onUpdateMeta("s1", { nodeCount: 9 });
     expect(mocks.markSourceAsPendingImport).not.toHaveBeenCalled();
+  });
+
+  it("keeps multiple links in one advanced editor and applies its settings to every URL", async () => {
+    mocks.store.setSources.mockImplementation((sources: unknown[]) => { mocks.store.sources = sources; });
+    const snapshot = { id: "s1", content: urlSource.content };
+    renderSection({ 1: snapshot });
+    const draft = urlSource.content + "\nhttps://second.example/sub";
+    mocks.captures.editor.onUpdateContent("s1", draft);
+    mocks.captures.editor.onUpdateMeta("s1", { sourceUserAgent: "test-agent", tag: "Group A" });
+    renderSection({ 1: snapshot });
+    expect(mocks.captures.editor.source.content).toBe(draft);
+    expect(mocks.captures.textareas).toHaveLength(2);
+    for (const link of mocks.store.sources.slice(0, 2)) {
+      expect(link).toMatchObject({ sourceUserAgent: "test-agent", tag: "Group A" });
+    }
+    mocks.captures.editor.onClose();
+    await vi.waitFor(() => expect(mocks.store.parseSingleSource.mock.calls).toEqual([["s1"], [mocks.store.sources[1].id]]));
+    expect(mocks.store.sources[2]).toBe(nodesSource);
   });
 
   it("closes the editor and re-imports only changed sources", () => {
@@ -590,7 +608,7 @@ describe("advanced mode InputSection", () => {
     mocks.captures.editor.onUpdateContent("s2", draft);
     renderSection({ 1: snapshot });
     expect(mocks.captures.editor.source.content).toBe(draft);
-    expect(mocks.captures.textareas[0].value).toBe(initial);
+    expect(mocks.captures.textareas[1].value).toBe(initial);
     expect(mocks.store.sources[1].content).toBe(draft);
 
     // Close must read the latest store even before another component render.
@@ -598,7 +616,7 @@ describe("advanced mode InputSection", () => {
     mocks.captures.editor.onClose();
     expect(mocks.store.parseSingleSource.mock.calls).toEqual([["s2"]]);
     renderSection();
-    expect(mocks.captures.textareas[0].value).toBe(`${draft}ss://last`);
+    expect(mocks.captures.textareas[1].value).toBe(`${draft}ss://last`);
     mocks.captures.iconButtons.filter((props: any) => props.label === "高级编辑")[1].onClick();
     renderSection({ 1: (stateMock.setters[1] as any).lastValue });
     expect(mocks.captures.editor.source.content).toBe(`${draft}ss://last`);
@@ -606,7 +624,7 @@ describe("advanced mode InputSection", () => {
     expect(mocks.store.parseSingleSource.mock.calls).toEqual([["s2"]]);
 
     renderSection({ 1: { ...snapshot, id: "s1", content: urlSource.content } });
-    expect(mocks.captures.textareas[0].value).toBe(`${draft}ss://last`);
+    expect(mocks.captures.textareas[1].value).toBe(`${draft}ss://last`);
     expect(mocks.captures.editor.source.id).toBe("s1");
   });
 

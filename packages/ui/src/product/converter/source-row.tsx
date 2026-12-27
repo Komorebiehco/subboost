@@ -4,10 +4,9 @@ import { memo } from "react";
 import { Check, ChevronDown, ChevronUp, Loader2, Maximize2, X } from "lucide-react";
 import type { ParsedNode } from "@subboost/core/types/node";
 import { IconButton } from "@subboost/ui/components/ui/icon-button";
-import { Input } from "@subboost/ui/components/ui/input";
 import { Textarea } from "@subboost/ui/components/ui/textarea";
 import { cn } from "@subboost/ui/lib/utils";
-import type { SubscriptionSource } from "@subboost/ui/store/config-store";
+import type { EditorSource } from "@subboost/ui/product/subscription/url-source-rows";
 import { SourceStatusPopover, SourceTypeChoices } from "./source-controls";
 import { buildSourceDisplayLabel } from "./source-display-label";
 import { SourceOrderInput } from "./source-order-input";
@@ -19,7 +18,7 @@ type RowActions = Pick<ReturnType<typeof useSubscriptionSourcesController>,
   "updateSourceType" | "moveSource" | "openSourceEditor" | "handleImportSource" | "removeSource" | "updateSource">;
 
 type Props = RowActions & {
-  source: SubscriptionSource;
+  source: EditorSource;
   inputContent?: string;
   typeInfo: SourceTypeInfo;
   nodes?: ParsedNode[];
@@ -37,10 +36,11 @@ export const SourceRow = memo(function SourceRow({
 }: Props) {
   const label = buildSourceDisplayLabel({ typeLabel: typeInfo.label, tag: source.tag, order: position, total });
   const hasContent = Boolean(source.content.trim());
+  const linkCount = source.links?.length ?? 1;
   const importLabel = source.parsing ? "导入中" : source.parsed ? "重新导入" : "导入此源";
   const contentProps = {
     value: inputContent, placeholder: typeInfo.placeholder, spellCheck: false, autoCapitalize: "none",
-    onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => updateSource(source.id, event.target.value),
+    onChange: (event: React.ChangeEvent<HTMLTextAreaElement>) => updateSource(source.id, event.target.value),
   };
   return (
     <div className={compact ? "space-y-1" : "flex flex-col gap-1.5 flex-shrink-0"}>
@@ -48,7 +48,15 @@ export const SourceRow = memo(function SourceRow({
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <SourceTypeChoices value={source.type} compact={compact} onChange={(type) => updateSourceType(source.id, type)} />
           <span className="min-w-0 break-words text-xs text-fg-50">{label}</span>
-          <SourceStatusPopover source={source} nodes={nodes} />
+          {linkCount > 1 && <span className="text-xs text-fg-50">{linkCount} 条链接</span>}
+          {linkCount > 1 && !source.parsed && nodes.length > 0 && !source.useProxyProviders ? (
+            <span className="text-xs text-fg-60">{nodes.length} 个已有节点</span>
+          ) : (
+            <SourceStatusPopover
+              source={linkCount > 1 && !source.useProxyProviders ? { ...source, nodeCount: nodes.length } : source}
+              nodes={nodes}
+            />
+          )}
           {(source.errorInfo || source.error) && (
             <SubscriptionImportErrorBadge errorInfo={source.errorInfo} errorMessage={source.error} />
           )}
@@ -83,7 +91,9 @@ export const SourceRow = memo(function SourceRow({
         </div>
       </div>
       {source.type === "url" ? (
-        <Input {...contentProps} className={compact ? "text-xs h-8" : "text-xs h-9"} />
+        <Textarea {...contentProps} aria-label="订阅链接，每行一条" wrap="off"
+          rows={inputContent.includes("\n") ? Math.min(5, linkCount + 1) : hasContent ? 1 : 2}
+          className={cn("min-h-0 resize-y overflow-auto text-xs leading-5", compact ? "px-3 py-1.5" : "py-2")} />
       ) : (
         <Textarea {...contentProps} className={cn("text-xs resize-none", compact ? "min-h-[60px]"
           : total === 1 ? "flex-1 min-h-[100px]" : "min-h-[140px] md:min-h-[180px] xl:min-h-[80px]")} />

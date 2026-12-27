@@ -11,6 +11,7 @@ import { toast } from "@subboost/ui/components/ui/toaster";
 import { useProductInteractionAdapter, type ProductInteractionResult } from "@subboost/ui/product/interactions";
 import { markSourceAsPendingImport } from "@subboost/ui/product/subscription/source-import-state";
 import { moveSubscriptionSource } from "@subboost/ui/product/subscription/source-order";
+import { editUrlRow, rowMembers, sourceRows, type EditorSource } from "@subboost/ui/product/subscription/url-source-rows";
 
 export type SubscriptionSourcesMode = "quick" | "advanced";
 
@@ -85,10 +86,15 @@ function collectTailscaleStateDirs(nodes: ParsedNode[], excludeSourceId?: string
     .map((node) => (node as unknown as Record<string, unknown>)["state-dir"]);
 }
 
+function currentRow(id: string) {
+  return sourceRows(useConfigStore.getState().sources).find((row) => row.id === id);
+}
+
 export function useSubscriptionSourcesController({ mode }: Options) {
-  const { nodes, parseErrors, sources, setSources, parseSingleSource } = useConfigStore(useShallow(
+  const { nodes, parseErrors, sources: storedSources, setSources, parseSingleSource } = useConfigStore(useShallow(
     ({ nodes, parseErrors, sources, setSources, parseSingleSource }) => ({ nodes, parseErrors, sources, setSources, parseSingleSource })
   ));
+  const sources = React.useMemo(() => sourceRows(storedSources), [storedSources]);
   const { user } = useUserStore();
   const interactions = useProductInteractionAdapter();
 
@@ -100,7 +106,7 @@ export function useSubscriptionSourcesController({ mode }: Options) {
   const getInlineSourceContent = (source: SubscriptionSource) =>
     expandedSourceSnapshot?.id === source.id ? expandedSourceSnapshot.content : source.content;
   const openSourceEditor = React.useCallback((sourceId: string) => {
-    const source = useConfigStore.getState().sources.find((item) => item.id === sourceId);
+    const source = currentRow(sourceId);
     if (source) setExpandedSourceSnapshot(createExpandedSourceSnapshot(source));
   }, []);
 
@@ -130,7 +136,7 @@ export function useSubscriptionSourcesController({ mode }: Options) {
     () => normalizeSubscriptionImportErrorInfo(parseErrors[0] ?? null)?.message ?? null,
     [parseErrors]
   );
-  const nodesBySourceId = React.useMemo(() => {
+  const nodesByLinkId = React.useMemo(() => {
     const grouped = new Map<string, ParsedNode[]>();
     for (const node of nodes) {
       for (const sourceId of getNodeSourceIds(node)) {
@@ -144,23 +150,42 @@ export function useSubscriptionSourcesController({ mode }: Options) {
     }
     return grouped;
   }, [nodes]);
+  const nodesBySourceId = React.useMemo(() => {
+    const grouped = new Map(nodesByLinkId);
+    for (const row of sources) {
+      if (!row.links) continue;
+      const members = row.links.flatMap((link) => nodesByLinkId.get(link.id) ?? []);
+      grouped.set(row.id, [...new Set(members)]);
+    }
+    return grouped;
+  }, [nodesByLinkId, sources]);
+
+  const importRow = React.useCallback(async (row: EditorSource) => {
+    const revision = useConfigStore.getState().draftRevision;
+    for (const member of rowMembers(row)) {
+      const state = useConfigStore.getState();
+      // Don't start queued requests against an edited row or a replacement draft.
+      if (state.draftRevision !== revision || !state.sources.includes(member)) break;
+      await parseSingleSource(member.id);
+    }
+  }, [parseSingleSource]);
 
   const closeExpandedSourceEditor = React.useCallback(() => {
     const current = expandedSourceSnapshot
-      ? useConfigStore.getState().sources.find((item) => item.id === expandedSourceSnapshot.id)
+      ? currentRow(expandedSourceSnapshot.id)
       : null;
     if (
       current && expandedSourceSnapshot && !current.parsing &&
       changedSinceSnapshot(current, expandedSourceSnapshot)
     ) {
-      void parseSingleSource(current.id);
+      void importRow(current);
     }
     setExpandedSourceSnapshot(null);
-  }, [expandedSourceSnapshot, parseSingleSource]);
+  }, [expandedSourceSnapshot, importRow]);
 
   const ensureSourceQuota = React.useCallback(
     (type: SourceType): boolean => {
-      const used = sources.filter((source) => source.type === type).length;
+      const used = storedSources.filter((source) => source.type === type).length;
       if (used < maxSourcesPerType) return true;
       toast({
         title: user ? `每种导入方式最多 ${maxSourcesPerType} 个` : "未登录用户每种导入方式最多 2 个（登录后可提升）",
@@ -168,7 +193,7 @@ export function useSubscriptionSourcesController({ mode }: Options) {
       });
       return false;
     },
-    [maxSourcesPerType, sources, user]
+    [maxSourcesPerType, storedSources, user]
   );
 
   const addSource = React.useCallback(
@@ -183,7 +208,7 @@ export function useSubscriptionSourcesController({ mode }: Options) {
         content: "",
         nameTemplate: DEFAULT_NODE_NAME_TEMPLATE,
       };
-      setSources([...sources, newSource]);
+      setSources([...storedSources, newSource]);
       interactions.sourceAdded?.({
         mode,
         sourceType: type,
@@ -191,7 +216,7 @@ export function useSubscriptionSourcesController({ mode }: Options) {
       });
       setShowAddMenu(false);
     },
-    [ensureSourceQuota, interactions, mode, setSources, sources]
+    [ensureSourceQuota, interactions, mode, setSources, sources.length, storedSources]
   );
 
   /** Write form-applied content and close the editor, importing at most once. */
@@ -202,11 +227,11 @@ export function useSubscriptionSourcesController({ mode }: Options) {
         return;
       }
       const sourceId = expandedSource.id;
-      setSources(sources.map((source) => (source.id === sourceId ? markSourceAsPendingImport({ ...source, content }) : source)));
+      setSources(storedSources.map((source) => (source.id === sourceId ? markSourceAsPendingImport({ ...source, content }) : source)));
       setExpandedSourceSnapshot(null);
       if (!expandedSource.parsing) void parseSingleSource(sourceId);
     },
-    [closeExpandedSourceEditor, expandedSource, parseSingleSource, setSources, sources]
+    [closeExpandedSourceEditor, expandedSource, parseSingleSource, setSources, storedSources]
   );
 
   const expandedSourceTailscaleStateDirs = React.useMemo(
@@ -216,9 +241,9 @@ export function useSubscriptionSourcesController({ mode }: Options) {
 
   const removeSource = React.useCallback(
     (id: string) => {
-      const { sources } = useConfigStore.getState();
-      if (sources.length <= 1) return;
-      setSources(sources.filter((source) => source.id !== id));
+      const rows = sourceRows(useConfigStore.getState().sources);
+      if (rows.length <= 1) return;
+      setSources(rows.filter((row) => row.id !== id).flatMap(rowMembers));
     },
     [setSources]
   );
@@ -226,23 +251,31 @@ export function useSubscriptionSourcesController({ mode }: Options) {
   const updateSource = React.useCallback(
     (id: string, content: string) => {
       const { sources } = useConfigStore.getState();
-      setSources(
-        sources.map((source) => {
-          if (source.id !== id) return source;
-          if (source.content === content) return source;
-          return markSourceAsPendingImport({ ...source, content });
-        })
-      );
+      const rows = sourceRows(sources);
+      const row = rows.find((item) => item.id === id);
+      if (!row) return;
+      const members = row.type === "url"
+        ? editUrlRow(row, content)
+        : [row.content === content ? row : markSourceAsPendingImport({ ...row, content })];
+      const added = members.length - rowMembers(row).length;
+      if (added > 0 && sources.filter((source) => source.type === "url").length + added > maxSourcesPerType) {
+        toast({ title: `订阅链接最多 ${maxSourcesPerType} 条`, variant: "warning" });
+        return;
+      }
+      setSources(rows.flatMap((item) => item === row ? members : rowMembers(item)));
     },
-    [setSources]
+    [maxSourcesPerType, setSources]
   );
 
   const updateSourceMeta = React.useCallback(
     (id: string, patch: Partial<SubscriptionSource>) => {
       const { sources } = useConfigStore.getState();
+      const row = currentRow(id);
+      if (!row) return;
+      const members = new Set(rowMembers(row));
       setSources(
         sources.map((source) => {
-          if (source.id !== id) return source;
+          if (!members.has(source)) return source;
 
           const next = { ...source, ...patch };
           const changed = (Object.keys(patch) as Array<keyof SubscriptionSource>).some((key) => source[key] !== next[key]);
@@ -257,10 +290,10 @@ export function useSubscriptionSourcesController({ mode }: Options) {
 
   const moveSource = React.useCallback(
     (sourceId: string, direction: "up" | "down" | number) => {
-      const { sources } = useConfigStore.getState();
+      const sources = sourceRows(useConfigStore.getState().sources);
       const nextSources = moveSubscriptionSource(sources, sourceId, direction);
       if (nextSources === sources) return;
-      setSources(nextSources);
+      setSources(nextSources.flatMap(rowMembers));
     },
     [setSources]
   );
@@ -268,7 +301,8 @@ export function useSubscriptionSourcesController({ mode }: Options) {
   const updateSourceType = React.useCallback(
     (id: string, type: SourceType) => {
       const { sources } = useConfigStore.getState();
-      const current = sources.find((source) => source.id === id);
+      const rows = sourceRows(sources);
+      const current = rows.find((source) => source.id === id);
       if (!current || current.type === type) return;
 
       const used = sources.filter((source) => source.type === type).length;
@@ -281,11 +315,14 @@ export function useSubscriptionSourcesController({ mode }: Options) {
       }
 
       setSources(
-        sources.map((source) => {
-          if (source.id !== id) return source;
+        rows.flatMap((row) => {
+          if (row.id !== id) return rowMembers(row);
+          const source = rowMembers(row)[0];
 
           return markSourceAsPendingImport({
             ...source,
+            urlGroupId: undefined,
+            urlGroupDraft: undefined,
             type,
             content: "",
             useProxyProviders: type === "url" ? Boolean(source.useProxyProviders) : undefined,
@@ -307,14 +344,13 @@ export function useSubscriptionSourcesController({ mode }: Options) {
 
   const handleImportSource = React.useCallback(
     async (sourceId: string) => {
-      const { sources } = useConfigStore.getState();
-      const source = sources.find((item) => item.id === sourceId);
+      const source = currentRow(sourceId);
       if (!source || !source.content.trim() || source.parsing) return;
 
-      await parseSingleSource(sourceId);
+      await importRow(source);
 
       const latestState = useConfigStore.getState();
-      const latestSource = latestState.sources.find((item) => item.id === sourceId) ?? source;
+      const latestSource = currentRow(sourceId) ?? source;
       const result: ProductInteractionResult = latestSource.parsed
         ? "success"
         : latestSource.error || latestSource.errorInfo
@@ -329,7 +365,7 @@ export function useSubscriptionSourcesController({ mode }: Options) {
         usesProxyProvider: Boolean(latestSource.useProxyProviders),
       });
     },
-    [interactions, mode, parseSingleSource]
+    [interactions, mode, importRow]
   );
 
   return {

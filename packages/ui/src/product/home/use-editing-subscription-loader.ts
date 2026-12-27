@@ -184,6 +184,7 @@ export function useEditingSubscriptionLoader({
               const id = (item as any).id;
               const t = (item as any).type;
               const c = (item as any).content;
+              const urlGroupId = (item as Record<string, unknown>).urlGroupId;
               if (typeof t !== "string" || !validTypes.has(t)) return null;
               if (typeof c !== "string" || !c.trim()) return null;
               const lastParsedContent = (item as any).lastParsedContent;
@@ -208,6 +209,7 @@ export function useEditingSubscriptionLoader({
                 id: typeof id === "string" && id.trim() ? id.trim() : undefined,
                 type: t as "url" | "yaml" | "nodes",
                 content: normalizedContent,
+                urlGroupId: t === "url" && typeof urlGroupId === "string" ? urlGroupId.trim() : undefined,
                 lastParsedContent:
                   typeof lastParsedContent === "string" && lastParsedContent.trim()
                     ? (
@@ -250,6 +252,7 @@ export function useEditingSubscriptionLoader({
               id?: string;
               type: "url" | "yaml" | "nodes";
               content: string;
+              urlGroupId?: string;
               lastParsedContent?: string;
               tag?: string;
               nameTemplate?: string;
@@ -319,6 +322,7 @@ export function useEditingSubscriptionLoader({
             return {
               id: finalId,
               type: s.type,
+              ...(s.urlGroupId ? { urlGroupId: s.urlGroupId } : {}),
               content: s.type === "url" ? (tryNormalizeSubscriptionUrlInput(s.content) ?? s.content.trim()) : s.content,
               ...(lastParsedContent ? { lastParsedContent } : {}),
               ...(typeof s.tag === "string" && s.tag.trim() ? { tag: s.tag.trim() } : {}),

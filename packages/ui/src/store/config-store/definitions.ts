@@ -67,6 +67,9 @@ export interface SubscriptionSource {
   type: SourceType;
   content: string;
   name?: string;
+  // 同一输入框的每条 URL 独立导入和刷新。仅首条暂存包含空行的原始输入，不发给服务端。
+  urlGroupId?: string;
+  urlGroupDraft?: string;
   // 上一次成功导入时的输入内容（用于判断是否更换 url 等）
   lastParsedContent?: string;
   // 上一次成功导入时使用的标签/模板（用于判断是否为“用户手动改名”）

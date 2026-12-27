@@ -12,8 +12,8 @@ export const sourceTypeInfo: Record<SourceType, SourceTypeInfo> = {
   url: {
     label: "订阅链接",
     icon: Link2,
-    placeholder: "https://example.com/sub?token=xxx",
-    description: "输入订阅链接，系统将自动获取节点",
+    placeholder: "每行一条订阅链接",
+    description: "支持多条订阅链接，每行一条",
   },
   yaml: {
     label: "YAML 配置",

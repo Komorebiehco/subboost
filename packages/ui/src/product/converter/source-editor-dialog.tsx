@@ -306,14 +306,17 @@ export function SourceEditorDialog({
               <p className="text-xs text-fg-60">{sourceTypeInfo[source.type].label}</p>
               {source.type === "url" ? (
                 <div className="space-y-3">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                    <Input
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+                    <Textarea
                       value={source.content}
+                      aria-label="订阅链接，每行一条"
+                      rows={5}
+                      wrap="off"
                       spellCheck={false}
                       autoCapitalize="none"
                       onChange={(event) => onUpdateContent(source.id, event.target.value)}
                       placeholder={sourceTypeInfo[source.type].placeholder}
-                      className="w-full min-w-0 flex-1 text-xs"
+                      className="min-h-24 w-full min-w-0 resize-y overflow-auto font-mono text-xs sm:flex-1"
                     />
                     <div className="flex h-10 w-full flex-none items-center justify-between gap-2 rounded-xl border border-ink/10 bg-ink/5 px-3 sm:w-auto sm:justify-start">
                       <span className="whitespace-nowrap text-xs text-fg-70">proxy-providers模式</span>

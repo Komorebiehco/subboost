@@ -137,24 +137,25 @@ describe("InputSourceEditorDialog", () => {
     mocks.inputs[0].onChange({ target: { value: "B" } });
     mocks.inputs[1].onChange({ target: { value: "{name}" } });
     expect(mocks.inputs[2]).toEqual(expect.objectContaining({ value: "A-Node", readOnly: true }));
-    mocks.inputs[3].onChange({ target: { value: "https://next.example/sub" } });
-    expect(mocks.inputs[4]).toEqual(expect.objectContaining({
+    const urls = "https://next.example/sub\nhttps://other.example/sub";
+    mocks.textareas[0].onChange({ target: { value: urls } });
+    expect(mocks.inputs[3]).toEqual(expect.objectContaining({
       value: "Clash.Meta/1.19.24",
       placeholder: "Clash.Meta/1.19.24",
     }));
-    mocks.inputs[4].onChange({ target: { value: "FlClash/0.8.92" } });
-    expect(mocks.inputs[5]).toEqual(expect.objectContaining({
+    mocks.inputs[3].onChange({ target: { value: "FlClash/0.8.92" } });
+    expect(mocks.inputs[4]).toEqual(expect.objectContaining({
       value: "FlClash/0.8.92",
       placeholder: "Clash.Meta/1.19.24",
     }));
-    mocks.inputs[5].onChange({ target: { value: "Clash.Meta/1.19.24" } });
-    mocks.inputs[6].onChange({ target: { value: "https://next.example/userinfo" } });
-    mocks.inputs[7].onChange({ target: { value: "Meta" } });
+    mocks.inputs[4].onChange({ target: { value: "Clash.Meta/1.19.24" } });
+    mocks.inputs[5].onChange({ target: { value: "https://next.example/userinfo" } });
+    mocks.inputs[6].onChange({ target: { value: "Meta" } });
     mocks.switches[0].onCheckedChange(true);
 
     expect(handlers.onUpdateMeta).toHaveBeenCalledWith("source-url", { tag: "B" });
     expect(handlers.onUpdateMeta).toHaveBeenCalledWith("source-url", { nameTemplate: "{name}" });
-    expect(handlers.onUpdateContent).toHaveBeenCalledWith("source-url", "https://next.example/sub");
+    expect(handlers.onUpdateContent).toHaveBeenCalledWith("source-url", urls);
     expect(handlers.onUpdateMeta).toHaveBeenCalledWith("source-url", { sourceUserAgent: "FlClash/0.8.92" });
     expect(handlers.onUpdateMeta).toHaveBeenCalledWith("source-url", { proxyProviderUserAgent: "Clash.Meta/1.19.24" });
     expect(handlers.onUpdateMeta).toHaveBeenCalledWith("source-url", { userinfoUrl: "https://next.example/userinfo" });

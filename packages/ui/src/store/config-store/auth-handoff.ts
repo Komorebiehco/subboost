@@ -63,6 +63,9 @@ function sourceArray(value: unknown): SubscriptionSource[] | undefined {
       id: item.id,
       type: item.type,
       content: item.content,
+      ...(item.type === "url" && typeof item.urlGroupId === "string" ? { urlGroupId: item.urlGroupId } : {}),
+      ...(item.type === "url" && (item.sourceFetchMode === "browser" || item.sourceFetchMode === "agent")
+        ? { sourceFetchMode: item.sourceFetchMode } : {}),
       ...(typeof item.name === "string" ? { name: item.name } : {}),
       ...(typeof item.lastParsedContent === "string" ? { lastParsedContent: item.lastParsedContent } : {}),
       ...(typeof item.lastParsedTag === "string" ? { lastParsedTag: item.lastParsedTag } : {}),
