@@ -137,7 +137,8 @@ describe("InputSourceEditorDialog", () => {
     mocks.inputs[0].onChange({ target: { value: "B" } });
     mocks.inputs[1].onChange({ target: { value: "{name}" } });
     expect(mocks.inputs[2]).toEqual(expect.objectContaining({ value: "A-Node", readOnly: true }));
-    const urls = "https://next.example/sub\nhttps://other.example/sub";
+    expect(mocks.textareas[0]).toMatchObject({ wrap: "soft", value: urlSource.content });
+    const urls = `https://next.example/${"a".repeat(512)}\nhttps://other.example/sub`;
     mocks.textareas[0].onChange({ target: { value: urls } });
     expect(mocks.inputs[3]).toEqual(expect.objectContaining({
       value: "Clash.Meta/1.19.24",

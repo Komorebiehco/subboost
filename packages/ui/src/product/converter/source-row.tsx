@@ -91,9 +91,12 @@ export const SourceRow = memo(function SourceRow({
         </div>
       </div>
       {source.type === "url" ? (
-        <Textarea {...contentProps} aria-label="订阅链接，每行一条" wrap="off"
-          rows={inputContent.includes("\n") ? Math.min(5, linkCount + 1) : hasContent ? 1 : 2}
-          className={cn("min-h-0 resize-y overflow-auto text-xs leading-5", compact ? "px-3 py-1.5" : "py-2")} />
+        <Textarea {...contentProps} aria-label="订阅链接，每行一条" wrap="soft"
+          rows={inputContent.includes("\n") ? Math.min(5, linkCount + 1) : 2}
+          className={cn(
+            "min-h-9 max-h-32 min-w-0 resize-y [field-sizing:content] overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] text-xs leading-5",
+            compact ? "px-3 py-1.5" : "py-2"
+          )} />
       ) : (
         <Textarea {...contentProps} className={cn("text-xs resize-none", compact ? "min-h-[60px]"
           : total === 1 ? "flex-1 min-h-[100px]" : "min-h-[140px] md:min-h-[180px] xl:min-h-[80px]")} />

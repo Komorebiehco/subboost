@@ -311,12 +311,12 @@ export function SourceEditorDialog({
                       value={source.content}
                       aria-label="订阅链接，每行一条"
                       rows={5}
-                      wrap="off"
+                      wrap="soft"
                       spellCheck={false}
                       autoCapitalize="none"
                       onChange={(event) => onUpdateContent(source.id, event.target.value)}
                       placeholder={sourceTypeInfo[source.type].placeholder}
-                      className="min-h-24 w-full min-w-0 resize-y overflow-auto font-mono text-xs sm:flex-1"
+                      className="min-h-24 w-full min-w-0 resize-y overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] font-mono text-xs sm:flex-1"
                     />
                     <div className="flex h-10 w-full flex-none items-center justify-between gap-2 rounded-xl border border-ink/10 bg-ink/5 px-3 sm:w-auto sm:justify-start">
                       <span className="whitespace-nowrap text-xs text-fg-70">proxy-providers模式</span>

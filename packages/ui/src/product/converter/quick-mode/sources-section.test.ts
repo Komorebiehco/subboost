@@ -382,7 +382,7 @@ describe("quick mode SourcesSection", () => {
     expect(other).toBe(textSource);
     expect(renderSection().html).toContain("2 条链接");
     expect(mocks.captures.textareas).toHaveLength(2);
-    expect(mocks.captures.textareas[0].value).toBe(draft);
+    expect(mocks.captures.textareas[0]).toMatchObject({ wrap: "soft", value: draft });
     mocks.captures.iconButtons.find((props: any) => /导入此源|重新导入/.test(props.label)).onClick();
     await vi.waitFor(() => expect(mocks.store.parseSingleSource.mock.calls).toEqual([["s1"], [second.id]]));
     mocks.captures.iconButtons.find((props: any) => props.label === "下移").onClick();

@@ -280,7 +280,7 @@ describe("advanced mode InputSection", () => {
         previewName: "[{tag}] {name}:HK:节点名称",
       })
     );
-    expect(mocks.captures.textareas.some((props: any) => props.value === "https://example.com/sub")).toBe(true);
+    expect(mocks.captures.textareas[0]).toMatchObject({ wrap: "soft", value: urlSource.content });
     expect(mocks.captures.textareas.some((props: any) => props.value === "ss://node")).toBe(true);
     expect(mocks.captures.addSourceMenus[0]).toEqual(expect.objectContaining({ open: true, compact: true }));
   });
