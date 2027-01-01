@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ArrowRight, Check, Pencil, Trash2, X } from "lucide-react";
+import { ArrowRight, Check, Pencil, Search, Trash2, X } from "lucide-react";
 import { Button } from "@subboost/ui/components/ui/button";
 import { IconButton } from "@subboost/ui/components/ui/icon-button";
 import { Input } from "@subboost/ui/components/ui/input";
@@ -136,6 +136,7 @@ export function ProxyGroupsCustomRules() {
   const [editingRuleId, setEditingRuleId] = React.useState<string | null>(null);
   const [editingRuleDraft, setEditingRuleDraft] =
     React.useState<CustomRule | null>(null);
+  const [ruleSearchQuery, setRuleSearchQuery] = React.useState("");
   const interactions = useProductInteractionAdapter();
   const api = useProductApiAdapter();
   const runRuleSetOperation = useRuleSetOperation(JSON.stringify([newRuleType, newRuleValue, newRuleTarget, newRuleNoResolve, customRuleSets, customProxyGroups]));
@@ -181,6 +182,24 @@ export function ProxyGroupsCustomRules() {
       }),
     [customProxyGroups, literalTargetNames, moduleNames],
   );
+
+  const filteredRules = React.useMemo(() => {
+    const query = ruleSearchQuery.trim().toLowerCase();
+    return customRules
+      .map((rule, index) => ({
+        rule,
+        index,
+        targetName: resolveTargetName(rule.target) || "目标分流组不可用",
+      }))
+      .filter(({ rule, targetName }) => !query || [
+        rule.id,
+        rule.type,
+        getRuleTypeLabel(rule.type),
+        rule.value,
+        targetName,
+        rule.noResolve ? "no-resolve" : "",
+      ].some((field) => field.toLowerCase().includes(query)));
+  }, [customRules, resolveTargetName, ruleSearchQuery]);
 
   const targetOptions = React.useMemo(
     () => getTargetOptions(enabledGroupNames),
@@ -410,10 +429,40 @@ export function ProxyGroupsCustomRules() {
               已添加规则
             </span>
             <span className="ml-auto text-[10px] text-fg-40">
-              已添加 {customRules.length}
+              {ruleSearchQuery.trim()
+                ? `匹配 ${filteredRules.length} / 已添加 ${customRules.length}`
+                : `已添加 ${customRules.length}`}
             </span>
           </div>
-          {customRules.map((rule, index) => {
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-40" aria-hidden="true" />
+            <Input
+              aria-label="搜索已添加规则"
+              value={ruleSearchQuery}
+              onChange={(event) => setRuleSearchQuery(event.target.value)}
+              placeholder="搜索规则类型、内容或目标分组"
+              className={`h-8 min-w-0 pl-8 text-xs ${ruleSearchQuery ? "pr-9" : ""}`}
+            />
+            {ruleSearchQuery && (
+              <IconButton
+                label="清空规则搜索"
+                variant="ghost"
+                type="button"
+                onClick={() => setRuleSearchQuery("")}
+                className="absolute right-1 top-1/2 h-6 w-6 -translate-y-1/2 rounded p-1 text-fg-40 hover:text-fg-80"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </IconButton>
+            )}
+          </div>
+          {filteredRules.length === 0 ? (
+            <div className="flex items-center justify-center gap-2 py-3 text-[11px] text-fg-40">
+              <span>没有匹配的规则</span>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setRuleSearchQuery("")} className="h-6 px-2 text-[11px]">
+                清空搜索
+              </Button>
+            </div>
+          ) : filteredRules.map(({ rule, index, targetName: ruleTargetName }) => {
             const isEditing = editingRuleId === rule.id && editingRuleDraft;
 
             if (isEditing) {
@@ -551,9 +600,6 @@ export function ProxyGroupsCustomRules() {
                 </div>
               );
             }
-            const ruleTargetName =
-              resolveTargetName(rule.target) || "目标分流组不可用";
-
             return (
               <div
                 key={rule.id}

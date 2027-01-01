@@ -63,12 +63,19 @@ vi.mock("lucide-react", () => ({
   Check: () => null,
   Pencil: () => null,
   Trash2: () => null,
+  Search: () => null,
   X: () => null,
 }));
 vi.mock("@subboost/ui/components/ui/button", () => ({
   Button: (props: any) => {
     mocks.captures.buttons.push(props);
     return React.createElement("button", props, props.children);
+  },
+}));
+vi.mock("@subboost/ui/components/ui/icon-button", () => ({
+  IconButton: (props: any) => {
+    mocks.captures.iconButtons.push(props);
+    return null;
   },
 }));
 vi.mock("@subboost/ui/components/ui/input", () => ({
@@ -168,6 +175,7 @@ function renderRules(
   mocks.captures = {
     batchDialogs: [],
     buttons: [],
+    iconButtons: [],
     inputs: [],
     selects: [],
     selectTriggers: [],
@@ -195,6 +203,7 @@ describe("ProxyGroupsCustomRules", () => {
     mocks.captures = {
       batchDialogs: [],
       buttons: [],
+      iconButtons: [],
       inputs: [],
       selects: [],
       selectTriggers: [],
@@ -487,7 +496,8 @@ describe("ProxyGroupsCustomRules", () => {
     expect((setters[6] as any).lastValue).toEqual(
       expect.objectContaining({ type: "DOMAIN-SUFFIX" }),
     );
-    mocks.captures.inputs[1].onChange({ target: { value: "next.com" } });
+    mocks.captures.inputs.filter((input) => input.placeholder?.startsWith("值 (如:"))[1]
+      .onChange({ target: { value: "next.com" } });
     expect((setters[6] as any).lastValue).toEqual(
       expect.objectContaining({ value: "next.com" }),
     );
@@ -533,6 +543,42 @@ describe("ProxyGroupsCustomRules", () => {
       .find((props) => props.title === "删除规则")
       .onClick();
     expect(mocks.store.removeCustomRule).toHaveBeenCalledWith(0);
+  });
+
+  it("filters existing rules by type, value, and target while preserving source indexes", () => {
+    mocks.store.customRules = [
+      { id: "rule-1", type: "DOMAIN", value: "alpha.example", target: "DIRECT" },
+      { id: "rule-2", type: "DOMAIN-SUFFIX", value: "beta.example", target: { kind: "custom", id: "custom-1" } },
+      { id: "rule-3", type: "IP-CIDR", value: "10.1.2.0/24", target: "节点选择" },
+    ];
+
+    let result = renderRules({ 7: "DOMAIN-SUFFIX" });
+    expect(result.html).toContain("beta.example");
+    expect(result.html).not.toContain("alpha.example");
+    expect(result.html).not.toContain("10.1.2.0/24");
+    expect(result.html).toContain("匹配 1 / 已添加 3");
+    expect(mocks.captures.inputs.at(-1)).toEqual(expect.objectContaining({
+      "aria-label": "搜索已添加规则",
+      value: "DOMAIN-SUFFIX",
+    }));
+    mocks.captures.iconButtons.find((button) => button.label === "编辑规则").onClick();
+    expect(result.setters[5]).toHaveBeenCalledWith("rule-2");
+    expect(result.setters[6]).toHaveBeenCalledWith(expect.objectContaining({ id: "rule-2" }));
+    mocks.captures.iconButtons.find((button) => button.label === "删除规则").onClick();
+    expect(mocks.store.removeCustomRule).toHaveBeenCalledWith(1);
+
+    result = renderRules({ 7: "BeTa.ExAmPlE" });
+    expect(result.html).toContain("beta.example");
+    expect(result.html).not.toContain("alpha.example");
+
+    result = renderRules({ 7: "custom group" });
+    expect(result.html).toContain("beta.example");
+    expect(result.html).not.toContain("alpha.example");
+
+    result = renderRules({ 7: "no-such-rule" });
+    expect(result.html).toContain("没有匹配的规则");
+    mocks.captures.buttons.find((button) => button.children === "清空搜索").onClick();
+    expect(result.setters[7]).toHaveBeenCalledWith("");
   });
 
   it("ignores incomplete additions and exits stale edits", () => {
